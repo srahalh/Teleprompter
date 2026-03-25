@@ -2,7 +2,6 @@ import SwiftUI
 
 struct ScriptListSidebar: View {
     @EnvironmentObject var scriptManager: ScriptManager
-    @EnvironmentObject var viewModel: TeleprompterViewModel
     @Binding var showEditor: Bool
 
     var body: some View {
@@ -13,7 +12,7 @@ struct ScriptListSidebar: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(script.name)
                                 .font(.headline)
-                            Text("\(script.content.prefix(60))...")
+                            Text(script.content.count > 60 ? "\(script.content.prefix(60))..." : script.content)
                                 .font(.caption)
                                 .foregroundColor(.secondary)
                                 .lineLimit(1)
@@ -24,7 +23,6 @@ struct ScriptListSidebar: View {
                     .onTapGesture {
                         scriptManager.selectedScript = script
                         showEditor = false
-                        viewModel.loadScript(script.content)
                     }
                     .contextMenu {
                         Button("Editar") {

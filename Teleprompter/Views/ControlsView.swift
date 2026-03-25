@@ -5,7 +5,6 @@ struct ControlsView: View {
 
     var body: some View {
         HStack(spacing: 20) {
-            // Play/Pause
             Button(action: { viewModel.togglePlayPause() }) {
                 Image(systemName: viewModel.isPlaying ? "pause.fill" : "play.fill")
                     .font(.title2)
@@ -15,7 +14,6 @@ struct ControlsView: View {
             .keyboardShortcut(.space, modifiers: [])
             .help("Play/Pausa (Espacio)")
 
-            // Reset
             Button(action: { viewModel.reset() }) {
                 Image(systemName: "arrow.counterclockwise")
                     .font(.title2)
@@ -27,10 +25,9 @@ struct ControlsView: View {
             Divider()
                 .frame(height: 24)
 
-            // Font size
             Image(systemName: "textformat.size")
                 .foregroundColor(.gray)
-            Slider(value: $viewModel.fontSize, in: 20...120, step: 2)
+            Slider(value: $viewModel.fontSize, in: TeleprompterViewModel.fontSizeRange, step: 2)
                 .frame(width: 120)
                 .help("Tamaño de fuente (+/-)")
 
@@ -42,7 +39,6 @@ struct ControlsView: View {
             Divider()
                 .frame(height: 24)
 
-            // Floating window toggle
             Button(action: {
                 NotificationCenter.default.post(name: .toggleFloatingWindow, object: nil)
             }) {

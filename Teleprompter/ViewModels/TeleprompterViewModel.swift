@@ -3,6 +3,8 @@ import Combine
 import SwiftUI
 
 final class TeleprompterViewModel: ObservableObject {
+    static let fontSizeRange: ClosedRange<CGFloat> = 20...120
+
     @Published var scriptWords: [String] = []
     @Published var currentWordIndex: Int = 0
     @Published var isPlaying: Bool = false
@@ -14,8 +16,16 @@ final class TeleprompterViewModel: ObservableObject {
 
     let speechService = SpeechRecognitionService()
 
+    private var normalizedScriptWords: [String] = []
     private var recognizedWordCount: Int = 0
     private var cancellables = Set<AnyCancellable>()
+
+    var statusInfo: (color: Color, text: String) {
+        if !isPlaying { return (.gray, "Detenido") }
+        if isPausedBySilence { return (.yellow, "Silencio detectado") }
+        if speechService.isListening { return (.green, "Escuchando...") }
+        return (.red, "Iniciando...")
+    }
 
     init() {
         setupSpeechCallbacks()
@@ -28,16 +38,13 @@ final class TeleprompterViewModel: ObservableObject {
         scriptWords = content
             .components(separatedBy: .whitespacesAndNewlines)
             .filter { !$0.isEmpty }
+        normalizedScriptWords = scriptWords.map(normalize)
         currentWordIndex = 0
         recognizedWordCount = 0
     }
 
     func togglePlayPause() {
-        if isPlaying {
-            pause()
-        } else {
-            play()
-        }
+        if isPlaying { pause() } else { play() }
     }
 
     func play() {
@@ -62,7 +69,7 @@ final class TeleprompterViewModel: ObservableObject {
 
     func adjustFontSize(by delta: CGFloat) {
         let newSize = fontSize + delta
-        fontSize = max(20, min(120, newSize))
+        fontSize = max(Self.fontSizeRange.lowerBound, min(Self.fontSizeRange.upperBound, newSize))
     }
 
     private func setupSpeechCallbacks() {
@@ -81,7 +88,6 @@ final class TeleprompterViewModel: ObservableObject {
 
         isPausedBySilence = false
 
-        // Only process new words since last recognition
         let newWords = Array(recognizedWords.dropFirst(recognizedWordCount))
         guard !newWords.isEmpty else { return }
         recognizedWordCount = recognizedWords.count
@@ -89,19 +95,17 @@ final class TeleprompterViewModel: ObservableObject {
         for word in newWords {
             let normalizedRecognized = normalize(word)
 
-            // Look ahead up to 5 words for a match (tolerance for speech recognition variations)
-            let searchRange = currentWordIndex..<min(currentWordIndex + 5, scriptWords.count)
+            // Lookahead tolerance for speech recognition variations
+            let searchRange = currentWordIndex..<min(currentWordIndex + 5, normalizedScriptWords.count)
             for i in searchRange {
-                let normalizedScript = normalize(scriptWords[i])
-                if wordsMatch(normalizedRecognized, normalizedScript) {
-                    // Advance to just past the matched word
+                if wordsMatch(normalizedRecognized, normalizedScriptWords[i]) {
                     withAnimation(.easeInOut(duration: 0.3)) {
                         currentWordIndex = i + 1
                     }
                     break
                 }
             }
-            // If no match found in lookahead, this is improvisation — don't advance
+            // No match in lookahead = improvisation — don't advance
         }
     }
 
@@ -114,7 +118,6 @@ final class TeleprompterViewModel: ObservableObject {
     private func wordsMatch(_ a: String, _ b: String) -> Bool {
         if a == b { return true }
         if a.isEmpty || b.isEmpty { return false }
-        // Fuzzy: one is prefix of the other (handles partial recognition)
         if a.count >= 3 && b.count >= 3 {
             return a.hasPrefix(String(b.prefix(3))) || b.hasPrefix(String(a.prefix(3)))
         }

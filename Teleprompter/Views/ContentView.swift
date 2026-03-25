@@ -14,10 +14,7 @@ struct ContentView: View {
                     ScriptEditorView(script: script, showEditor: $showEditor)
                 } else {
                     TeleprompterView()
-                        .onAppear {
-                            viewModel.loadScript(script.content)
-                        }
-                        .onChange(of: script.id) { _ in
+                        .task(id: script.id) {
                             viewModel.loadScript(script.content)
                         }
                 }
@@ -43,7 +40,7 @@ struct ContentView: View {
 
     private func toggleFloatingWindow() {
         viewModel.isFloatingWindow.toggle()
-        guard let window = NSApplication.shared.windows.first else { return }
+        guard let window = NSApp.keyWindow ?? NSApp.mainWindow else { return }
         if viewModel.isFloatingWindow {
             window.level = .floating
             window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
@@ -56,15 +53,15 @@ struct ContentView: View {
 
 extension Notification.Name {
     static let toggleFloatingWindow = Notification.Name("toggleFloatingWindow")
+    static let teleprompterToggle = Notification.Name("teleprompterToggle")
+    static let teleprompterReset = Notification.Name("teleprompterReset")
+    static let teleprompterFontUp = Notification.Name("teleprompterFontUp")
+    static let teleprompterFontDown = Notification.Name("teleprompterFontDown")
 }
 
 struct KeyboardShortcutHandler: NSViewRepresentable {
     func makeNSView(context: Context) -> KeyCaptureView {
-        let view = KeyCaptureView()
-        DispatchQueue.main.async {
-            view.window?.makeFirstResponder(view)
-        }
-        return view
+        KeyCaptureView()
     }
 
     func updateNSView(_ nsView: KeyCaptureView, context: Context) {}
@@ -73,10 +70,13 @@ struct KeyboardShortcutHandler: NSViewRepresentable {
 class KeyCaptureView: NSView {
     override var acceptsFirstResponder: Bool { true }
 
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        window?.makeFirstResponder(self)
+    }
+
     override func keyDown(with event: NSEvent) {
-        // Don't capture when editing text
-        if let firstResponder = window?.firstResponder,
-           firstResponder is NSTextView {
+        if let firstResponder = window?.firstResponder, firstResponder is NSTextView {
             super.keyDown(with: event)
             return
         }
@@ -96,11 +96,4 @@ class KeyCaptureView: NSView {
             super.keyDown(with: event)
         }
     }
-}
-
-extension Notification.Name {
-    static let teleprompterToggle = Notification.Name("teleprompterToggle")
-    static let teleprompterReset = Notification.Name("teleprompterReset")
-    static let teleprompterFontUp = Notification.Name("teleprompterFontUp")
-    static let teleprompterFontDown = Notification.Name("teleprompterFontDown")
 }

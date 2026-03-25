@@ -8,13 +8,11 @@ struct TeleprompterView: View {
             Color.black.ignoresSafeArea()
 
             VStack(spacing: 0) {
-                // Status bar
                 HStack {
-                    // Mic indicator
                     Circle()
-                        .fill(micColor)
+                        .fill(viewModel.statusInfo.color)
                         .frame(width: 12, height: 12)
-                    Text(statusText)
+                    Text(viewModel.statusInfo.text)
                         .font(.caption)
                         .foregroundColor(.gray)
 
@@ -33,30 +31,30 @@ struct TeleprompterView: View {
                 .padding(.horizontal, 24)
                 .padding(.vertical, 8)
 
-                // Teleprompter display
                 GeometryReader { geo in
                     ZStack {
                         ScrollViewReader { proxy in
                             ScrollView(.vertical, showsIndicators: false) {
-                                // Top spacer to center first words
                                 Spacer()
                                     .frame(height: geo.size.height / 2)
 
-                                wordFlowView
-                                    .padding(.horizontal, 40)
+                                ScriptWordFlow(
+                                    words: viewModel.scriptWords,
+                                    fontSize: viewModel.fontSize,
+                                    currentIndex: viewModel.currentWordIndex
+                                )
+                                .padding(.horizontal, 40)
 
-                                // Bottom spacer
                                 Spacer()
                                     .frame(height: geo.size.height / 2)
                             }
                             .onChange(of: viewModel.currentWordIndex) { newIndex in
                                 withAnimation(.easeInOut(duration: 0.4)) {
-                                    proxy.scrollTo(wordID(for: max(0, newIndex - 1)), anchor: .center)
+                                    proxy.scrollTo(ScriptWordFlow.wordID(for: max(0, newIndex - 1)), anchor: .center)
                                 }
                             }
                         }
 
-                        // Reading line - fixed horizontal indicator
                         Rectangle()
                             .fill(Color.red.opacity(0.3))
                             .frame(height: 2)
@@ -64,7 +62,6 @@ struct TeleprompterView: View {
                     }
                 }
 
-                // Controls bar
                 ControlsView()
             }
         }
@@ -81,34 +78,16 @@ struct TeleprompterView: View {
             viewModel.adjustFontSize(by: -4)
         }
     }
-
-    private var wordFlowView: some View {
-        WrappingHStack(words: viewModel.scriptWords, fontSize: viewModel.fontSize, currentIndex: viewModel.currentWordIndex)
-    }
-
-    private func wordID(for index: Int) -> String {
-        "word_\(index)"
-    }
-
-    private var micColor: Color {
-        if !viewModel.isPlaying { return .gray }
-        if viewModel.isPausedBySilence { return .yellow }
-        if viewModel.speechService.isListening { return .green }
-        return .red
-    }
-
-    private var statusText: String {
-        if !viewModel.isPlaying { return "Detenido" }
-        if viewModel.isPausedBySilence { return "Silencio detectado" }
-        if viewModel.speechService.isListening { return "Escuchando..." }
-        return "Iniciando..."
-    }
 }
 
-struct WrappingHStack: View {
+struct ScriptWordFlow: View {
     let words: [String]
     let fontSize: CGFloat
     let currentIndex: Int
+
+    static func wordID(for index: Int) -> String {
+        "word_\(index)"
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: fontSize * 0.3) {
@@ -117,7 +96,7 @@ struct WrappingHStack: View {
                     .font(.system(size: fontSize, weight: .medium, design: .rounded))
                     .foregroundColor(colorForWord(at: index))
                     .background(index == currentIndex ? Color.yellow.opacity(0.3).cornerRadius(4) : nil)
-                    .id("word_\(index)")
+                    .id(Self.wordID(for: index))
             }
         }
     }

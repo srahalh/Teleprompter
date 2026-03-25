@@ -53,16 +53,12 @@ final class ScriptManager: ObservableObject {
 
         guard panel.runModal() == .OK, let url = panel.url else { return }
 
-        let ext = url.pathExtension.lowercased()
-        var content = ""
+        let content: String
         let name = url.deletingPathExtension().lastPathComponent
 
-        switch ext {
-        case "txt", "md":
-            content = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
-        case "docx":
+        if url.pathExtension.lowercased() == "docx" {
             content = extractDocxText(from: url)
-        default:
+        } else {
             content = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
         }
 
@@ -74,7 +70,6 @@ final class ScriptManager: ObservableObject {
     }
 
     private func extractDocxText(from url: URL) -> String {
-        // Basic DOCX extraction: unzip and parse document.xml
         guard let archive = try? Data(contentsOf: url) else { return "" }
 
         let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -96,13 +91,10 @@ final class ScriptManager: ObservableObject {
         guard let xmlData = try? Data(contentsOf: docXML),
               let xmlString = String(data: xmlData, encoding: .utf8) else { return "" }
 
-        // Strip XML tags to get plain text
-        let stripped = xmlString
+        return xmlString
             .replacingOccurrences(of: "<w:p[^>]*>", with: "\n", options: .regularExpression)
             .replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
-
-        return stripped
     }
 
     private func saveScripts() {

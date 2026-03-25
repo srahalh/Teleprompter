@@ -4,9 +4,7 @@ import AVFoundation
 import Combine
 
 final class SpeechRecognitionService: ObservableObject {
-    @Published var recognizedText: String = ""
     @Published var isListening: Bool = false
-    @Published var lastRecognizedWords: [String] = []
 
     private let speechRecognizer = SFSpeechRecognizer(locale: Locale(identifier: "es-ES"))
     private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
@@ -45,10 +43,8 @@ final class SpeechRecognitionService: ObservableObject {
 
             if let result = result {
                 let text = result.bestTranscription.formattedString
+                let words = text.split(separator: " ").map(String.init)
                 DispatchQueue.main.async {
-                    self.recognizedText = text
-                    let words = text.split(separator: " ").map(String.init)
-                    self.lastRecognizedWords = words
                     self.onWordsRecognized?(words)
                     self.resetSilenceTimer()
                 }
@@ -61,8 +57,8 @@ final class SpeechRecognitionService: ObservableObject {
 
         let inputNode = audioEngine.inputNode
         let recordingFormat = inputNode.outputFormat(forBus: 0)
-        inputNode.installTap(onBus: 0, bufferSize: 1024, format: recordingFormat) { buffer, _ in
-            self.recognitionRequest?.append(buffer)
+        inputNode.installTap(onBus: 0, bufferSize: 1024, format: recordingFormat) { [weak self] buffer, _ in
+            self?.recognitionRequest?.append(buffer)
         }
 
         audioEngine.prepare()
