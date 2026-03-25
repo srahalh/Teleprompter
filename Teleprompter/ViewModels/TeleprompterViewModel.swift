@@ -4,15 +4,21 @@ import SwiftUI
 
 final class TeleprompterViewModel: ObservableObject {
     static let fontSizeRange: ClosedRange<CGFloat> = 20...120
+    static let speedRange: ClosedRange<Double> = 0.5...5.0
+    static let wordsPerLineRange: ClosedRange<Int> = 3...15
 
     @Published var scriptWords: [String] = []
     @Published var currentWordIndex: Int = 0
     @Published var isPlaying: Bool = false
     @Published var isPausedBySilence: Bool = false
     @Published var fontSize: CGFloat = 48
-    @Published var manualScrollSpeed: Double = 1.0
+    @Published var scrollSpeed: Double = 1.5
+    @Published var wordsPerLine: Int = 6
+    @Published var isAutoScrolling: Bool = false
     @Published var isFloatingWindow: Bool = false
     @Published var isAuthorized: Bool = false
+
+    private var autoScrollTimer: Timer?
 
     let speechService = SpeechRecognitionService()
 
@@ -53,11 +59,13 @@ final class TeleprompterViewModel: ObservableObject {
         isPausedBySilence = false
         recognizedWordCount = 0
         try? speechService.startListening()
+        if isAutoScrolling { startAutoScroll() }
     }
 
     func pause() {
         isPlaying = false
         speechService.stopListening()
+        stopAutoScroll()
     }
 
     func reset() {
@@ -65,6 +73,44 @@ final class TeleprompterViewModel: ObservableObject {
         currentWordIndex = 0
         recognizedWordCount = 0
         isPausedBySilence = false
+    }
+
+    func restartAutoScrollIfNeeded() {
+        if isAutoScrolling && isPlaying {
+            startAutoScroll()
+        }
+    }
+
+    func toggleAutoScroll() {
+        isAutoScrolling.toggle()
+        if isAutoScrolling && isPlaying {
+            startAutoScroll()
+        } else {
+            stopAutoScroll()
+        }
+    }
+
+    private func startAutoScroll() {
+        stopAutoScroll()
+        let interval = 1.0 / scrollSpeed
+        autoScrollTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
+            guard let self = self, self.isPlaying, self.currentWordIndex < self.scriptWords.count else {
+                self?.stopAutoScroll()
+                return
+            }
+            DispatchQueue.main.async {
+                if !self.isPausedBySilence {
+                    withAnimation(.easeInOut(duration: 0.3)) {
+                        self.currentWordIndex += 1
+                    }
+                }
+            }
+        }
+    }
+
+    private func stopAutoScroll() {
+        autoScrollTimer?.invalidate()
+        autoScrollTimer = nil
     }
 
     func adjustFontSize(by delta: CGFloat) {
@@ -95,17 +141,17 @@ final class TeleprompterViewModel: ObservableObject {
         for word in newWords {
             let normalizedRecognized = normalize(word)
 
-            // Lookahead tolerance for speech recognition variations
             let searchRange = currentWordIndex..<min(currentWordIndex + 5, normalizedScriptWords.count)
             for i in searchRange {
                 if wordsMatch(normalizedRecognized, normalizedScriptWords[i]) {
+                    // Speech match takes priority — restart auto-scroll from new position
+                    if isAutoScrolling { startAutoScroll() }
                     withAnimation(.easeInOut(duration: 0.3)) {
                         currentWordIndex = i + 1
                     }
                     break
                 }
             }
-            // No match in lookahead = improvisation — don't advance
         }
     }
 
