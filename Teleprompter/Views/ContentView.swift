@@ -8,10 +8,8 @@ struct ContentView: View {
     var body: some View {
         Group {
             if viewModel.isFloatingWindow {
-                // Floating mode: teleprompter only, no sidebar
                 floatingContent
             } else {
-                // Normal mode: sidebar + detail
                 NavigationView {
                     ScriptListSidebar(showEditor: $showEditor)
 
@@ -23,8 +21,17 @@ struct ContentView: View {
         .onReceive(NotificationCenter.default.publisher(for: .toggleFloatingWindow)) { _ in
             toggleFloatingWindow()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .toggleSidebar)) { _ in
+            toggleSidebar()
+        }
         .background(KeyboardShortcutHandler())
         .background(WindowConfigurator())
+    }
+
+    private func toggleSidebar() {
+        NSApp.keyWindow?.firstResponder?.tryToPerform(
+            #selector(NSSplitViewController.toggleSidebar(_:)), with: nil
+        )
     }
 
     @ViewBuilder
@@ -49,6 +56,7 @@ struct ContentView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(.black)
+            .navigationTitle("")
         }
     }
 
@@ -79,16 +87,17 @@ struct ContentView: View {
     private func toggleFloatingWindow() {
         viewModel.isFloatingWindow.toggle()
         guard let window = NSApp.keyWindow ?? NSApp.mainWindow else { return }
+        window.titlebarAppearsTransparent = true
+        window.backgroundColor = .black
+        window.title = ""
+        window.titleVisibility = .hidden
         if viewModel.isFloatingWindow {
             window.level = .floating
             window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
             window.isOpaque = false
-            window.backgroundColor = .black
-            window.titlebarAppearsTransparent = true
         } else {
             window.level = .normal
             window.collectionBehavior = []
-            window.titlebarAppearsTransparent = false
         }
     }
 }
@@ -100,6 +109,7 @@ extension Notification.Name {
     static let teleprompterFontUp = Notification.Name("teleprompterFontUp")
     static let teleprompterFontDown = Notification.Name("teleprompterFontDown")
     static let teleprompterAutoScroll = Notification.Name("teleprompterAutoScroll")
+    static let toggleSidebar = Notification.Name("toggleSidebar")
 }
 
 struct KeyboardShortcutHandler: NSViewRepresentable {
@@ -135,6 +145,8 @@ class KeyCaptureView: NSView {
             NotificationCenter.default.post(name: .teleprompterFontDown, object: nil)
         case 0: // A
             NotificationCenter.default.post(name: .teleprompterAutoScroll, object: nil)
+        case 1: // S
+            NotificationCenter.default.post(name: .toggleSidebar, object: nil)
         case 3: // F
             NotificationCenter.default.post(name: .toggleFloatingWindow, object: nil)
         default:
@@ -145,17 +157,67 @@ class KeyCaptureView: NSView {
 
 struct WindowConfigurator: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView {
-        let view = NSView()
-        DispatchQueue.main.async {
-            if let window = view.window {
-                window.titlebarAppearsTransparent = true
-                window.backgroundColor = .black
-                window.title = ""
-                window.titleVisibility = .hidden
-            }
-        }
+        let view = WindowObserverView()
         return view
     }
 
     func updateNSView(_ nsView: NSView, context: Context) {}
+}
+
+class WindowObserverView: NSView {
+    private var observer: NSObjectProtocol?
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        configureWindow()
+        // Re-apply after layout changes
+        observer = NotificationCenter.default.addObserver(
+            forName: NSView.frameDidChangeNotification,
+            object: window?.contentView,
+            queue: .main
+        ) { [weak self] _ in
+            self?.configureWindow()
+        }
+    }
+
+    override func removeFromSuperview() {
+        if let observer = observer {
+            NotificationCenter.default.removeObserver(observer)
+        }
+        super.removeFromSuperview()
+    }
+
+    private func configureWindow() {
+        guard let window = window else { return }
+        window.titlebarAppearsTransparent = true
+        window.backgroundColor = .black
+        window.title = ""
+        window.titleVisibility = .hidden
+        window.styleMask.insert(.fullSizeContentView)
+        window.toolbar?.showsBaselineSeparator = false
+
+        // Remove the grey visual effect views from the titlebar
+        if let titlebarContainer = window.standardWindowButton(.closeButton)?.superview?.superview {
+            removeVisualEffectBackgrounds(from: titlebarContainer)
+        }
+        // Also check the content view's hierarchy for toolbar backgrounds
+        if let themeFrame = window.contentView?.superview {
+            for subview in themeFrame.subviews {
+                if String(describing: type(of: subview)).contains("NSTitlebar") {
+                    removeVisualEffectBackgrounds(from: subview)
+                }
+            }
+        }
+    }
+
+    private func removeVisualEffectBackgrounds(from view: NSView) {
+        for subview in view.subviews {
+            if let effectView = subview as? NSVisualEffectView {
+                effectView.material = .underWindowBackground
+                effectView.state = .inactive
+                effectView.isHidden = true
+            }
+            removeVisualEffectBackgrounds(from: subview)
+        }
+    }
 }

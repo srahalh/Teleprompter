@@ -53,14 +53,24 @@ struct TeleprompterView: View {
                 }
             }
         }
+        .navigationTitle("")
         .toolbar {
             ToolbarItem(placement: .navigation) {
-                Text(scriptName)
-                    .font(.system(size: 12, weight: .medium))
-                    .lineLimit(1)
-                    .padding(.horizontal, 8)
+                HStack(spacing: 8) {
+                    Button(action: {
+                        NotificationCenter.default.post(name: .toggleSidebar, object: nil)
+                    }) {
+                        Image(systemName: "sidebar.left")
+                    }
+                    .help("Sidebar (S)")
+
+                    Text(scriptName)
+                        .font(.system(size: 12, weight: .medium))
+                        .lineLimit(1)
+                        .padding(.horizontal, 8)
+                }
             }
-            ToolbarItemGroup(placement: .automatic) {
+            ToolbarItemGroup(placement: .primaryAction) {
                 HStack(spacing: 10) {
                     Circle()
                         .fill(viewModel.statusInfo.color)
@@ -90,6 +100,8 @@ struct TeleprompterView: View {
 
                     Slider(value: $viewModel.scrollSpeed, in: TeleprompterViewModel.speedRange, step: 0.5)
                         .frame(width: 100)
+                        .controlSize(.small)
+                        .tint(.white.opacity(0.6))
                         .onChange(of: viewModel.scrollSpeed) { _ in
                             viewModel.restartAutoScrollIfNeeded()
                         }
@@ -108,6 +120,8 @@ struct TeleprompterView: View {
                         .foregroundColor(.gray)
                     Slider(value: $viewModel.fontSize, in: TeleprompterViewModel.fontSizeRange, step: 2)
                         .frame(width: 100)
+                        .controlSize(.small)
+                        .tint(.white.opacity(0.6))
                         .help("Tamaño de fuente (+/-)")
                     EditableValueField(
                         value: fontSizeBinding,
@@ -122,6 +136,8 @@ struct TeleprompterView: View {
                         .foregroundColor(.gray)
                     Slider(value: wordsPerChunkBinding, in: Double(TeleprompterViewModel.wordsPerLineRange.lowerBound)...Double(TeleprompterViewModel.wordsPerLineRange.upperBound), step: 1)
                         .frame(width: 80)
+                        .controlSize(.small)
+                        .tint(.white.opacity(0.6))
                         .help("Palabras por bloque")
                     EditableValueField(
                         value: wordsPerChunkBinding,
@@ -142,7 +158,8 @@ struct TeleprompterView: View {
                         .font(.system(size: 10))
                         .foregroundColor(.gray)
                 }
-                .padding(.horizontal, 24)
+                .padding(.leading, 8)
+                .padding(.trailing, 16)
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .teleprompterToggle)) { _ in
