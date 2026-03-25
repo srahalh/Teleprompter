@@ -75,6 +75,20 @@ final class TeleprompterViewModel: ObservableObject {
         isPausedBySilence = false
     }
 
+    func jumpToWord(at index: Int) {
+        guard index >= 0, index < scriptWords.count else { return }
+        // Reset speech recognition so matching resumes from new position
+        recognizedWordCount = 0
+        if isPlaying {
+            speechService.stopListening()
+            try? speechService.startListening()
+            if isAutoScrolling { startAutoScroll() }
+        }
+        withAnimation(.easeInOut(duration: 0.3)) {
+            currentWordIndex = index
+        }
+    }
+
     func restartAutoScrollIfNeeded() {
         if isAutoScrolling && isPlaying {
             startAutoScroll()

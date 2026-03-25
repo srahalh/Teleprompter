@@ -27,7 +27,10 @@ struct TeleprompterView: View {
                                 words: viewModel.scriptWords,
                                 fontSize: viewModel.fontSize,
                                 currentIndex: viewModel.currentWordIndex,
-                                chunkSize: viewModel.wordsPerLine
+                                chunkSize: viewModel.wordsPerLine,
+                                onWordDoubleTapped: { index in
+                                    viewModel.jumpToWord(at: index)
+                                }
                             )
                             .padding(.horizontal, 40)
 
@@ -202,6 +205,7 @@ struct ScriptTextFlow: View {
     let fontSize: CGFloat
     let currentIndex: Int
     let chunkSize: Int
+    var onWordDoubleTapped: ((Int) -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: fontSize * 0.5) {
@@ -210,8 +214,6 @@ struct ScriptTextFlow: View {
                 let end = min(start + chunkSize, words.count)
 
                 ZStack(alignment: .topLeading) {
-                    // Invisible anchors for each word in this chunk
-                    // Only the current word's anchor matters for scrolling
                     if currentIndex >= start && currentIndex < end {
                         Color.clear
                             .frame(height: 1)
@@ -220,6 +222,14 @@ struct ScriptTextFlow: View {
 
                     buildChunkText(start: start, end: end)
                         .fixedSize(horizontal: false, vertical: true)
+                        .overlay(
+                            TappableWordsOverlay(
+                                words: Array(words[start..<end]),
+                                startIndex: start,
+                                fontSize: fontSize,
+                                onDoubleTap: onWordDoubleTapped
+                            )
+                        )
                 }
             }
         }
@@ -252,6 +262,112 @@ struct ScriptTextFlow: View {
         } else {
             return .white
         }
+    }
+}
+
+/// Invisible overlay that detects double-taps on individual words using NSView hit-testing.
+struct TappableWordsOverlay: NSViewRepresentable {
+    let words: [String]
+    let startIndex: Int
+    let fontSize: CGFloat
+    var onDoubleTap: ((Int) -> Void)?
+
+    func makeNSView(context: Context) -> TappableWordsNSView {
+        let view = TappableWordsNSView()
+        view.words = words
+        view.startIndex = startIndex
+        view.fontSize = fontSize
+        view.onDoubleTap = onDoubleTap
+        return view
+    }
+
+    func updateNSView(_ nsView: TappableWordsNSView, context: Context) {
+        nsView.words = words
+        nsView.startIndex = startIndex
+        nsView.fontSize = fontSize
+        nsView.onDoubleTap = onDoubleTap
+    }
+}
+
+class TappableWordsNSView: NSView {
+    var words: [String] = []
+    var startIndex: Int = 0
+    var fontSize: CGFloat = 48
+    var onDoubleTap: ((Int) -> Void)?
+
+    override func mouseDown(with event: NSEvent) {
+        if event.clickCount == 2 {
+            let location = convert(event.locationInWindow, from: nil)
+            if let wordIndex = wordAt(point: location) {
+                onDoubleTap?(wordIndex)
+                return
+            }
+        }
+        super.mouseDown(with: event)
+    }
+
+    /// Approximate which word was clicked by measuring text widths.
+    private func wordAt(point: NSPoint) -> Int? {
+        let font = NSFont.systemFont(ofSize: fontSize, weight: .medium)
+        let attrs: [NSAttributedString.Key: Any] = [.font: font]
+        var x: CGFloat = 0
+        let lineHeight = font.ascender - font.descender + font.leading
+        // Flip y coordinate (NSView is bottom-up, but layout is top-down)
+        let flippedY = bounds.height - point.y
+        let row = Int(flippedY / lineHeight)
+
+        // Simple single-line approximation: measure cumulative word widths
+        // This works well for chunks that fit on one line
+        var cumulativeWidths: [(index: Int, start: CGFloat, end: CGFloat)] = []
+        for (i, word) in words.enumerated() {
+            let prefix = i == 0 ? "" : " "
+            let text = prefix + word
+            let width = (text as NSString).size(withAttributes: attrs).width
+            cumulativeWidths.append((startIndex + i, x, x + width))
+            x += width
+        }
+
+        // If text wraps, estimate row from y position
+        let lineWidth = bounds.width
+        guard lineWidth > 0 else { return nil }
+
+        // Re-calculate with wrapping
+        var currentX: CGFloat = 0
+        var currentRow = 0
+        var wordRects: [(index: Int, row: Int, start: CGFloat, end: CGFloat)] = []
+
+        for (i, word) in words.enumerated() {
+            let prefix = i == 0 ? "" : " "
+            let text = prefix + word
+            let width = (text as NSString).size(withAttributes: attrs).width
+
+            if currentX + width > lineWidth && i > 0 {
+                currentRow += 1
+                currentX = 0
+                // Re-measure without leading space for wrapped word
+                let wrappedWidth = (word as NSString).size(withAttributes: attrs).width
+                wordRects.append((startIndex + i, currentRow, 0, wrappedWidth))
+                currentX = wrappedWidth
+            } else {
+                wordRects.append((startIndex + i, currentRow, currentX, currentX + width))
+                currentX += width
+            }
+        }
+
+        // Find word at clicked position
+        for rect in wordRects {
+            if rect.row == row && point.x >= rect.start && point.x <= rect.end {
+                return rect.index
+            }
+        }
+
+        // Fallback: find closest word on the same row
+        let sameRow = wordRects.filter { $0.row == row }
+        return sameRow.min(by: {
+            let midA = ($0.start + $0.end) / 2
+            let midB = ($1.start + $1.end) / 2
+            return abs(midA - point.x) < abs(midB - point.x)
+        })?.index
     }
 }
 
