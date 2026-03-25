@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleName</key>
+	<string>Teleprompter</string>
+	<key>CFBundleDisplayName</key>
+	<string>Teleprompter</string>
+	<key>CFBundleIdentifier</key>
+	<string>com.srahalh.teleprompter</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.0.0</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>12.0</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Teleprompter necesita acceso al reconocimiento de voz para seguir tu lectura automáticamente.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Teleprompter necesita acceso al micrófono para escuchar tu voz y desplazar el texto.</string>
+</dict>
+</plist>
