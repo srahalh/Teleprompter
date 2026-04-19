@@ -15,7 +15,10 @@ final class SpeechRecognitionService: ObservableObject {
     var onSilenceDetected: (() -> Void)?
     var onWordsRecognized: (([String]) -> Void)?
 
-    private let silenceThreshold: TimeInterval = 1.5
+    private let silenceThreshold: TimeInterval = 2.5
+    private var shouldBeListening = false
+
+    var onSessionRestarted: (() -> Void)?
 
     var isAvailable: Bool {
         speechRecognizer?.isAvailable ?? false
@@ -30,7 +33,17 @@ final class SpeechRecognitionService: ObservableObject {
     }
 
     func startListening() throws {
-        stopListening()
+        shouldBeListening = true
+        try startSession()
+    }
+
+    func stopListening() {
+        shouldBeListening = false
+        stopSession()
+    }
+
+    private func startSession() throws {
+        stopSession()
 
         recognitionRequest = SFSpeechAudioBufferRecognitionRequest()
         guard let recognitionRequest = recognitionRequest else { return }
@@ -51,7 +64,17 @@ final class SpeechRecognitionService: ObservableObject {
             }
 
             if error != nil || (result?.isFinal ?? false) {
-                self.stopListening()
+                self.stopSession()
+                // Auto-restart when the session ends naturally (session limit ~60s)
+                if self.shouldBeListening && error == nil {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+                        guard let self = self, self.shouldBeListening else { return }
+                        try? self.startSession()
+                        self.onSessionRestarted?()
+                    }
+                } else if !self.shouldBeListening {
+                    DispatchQueue.main.async { self.isListening = false }
+                }
             }
         }
 
@@ -71,7 +94,7 @@ final class SpeechRecognitionService: ObservableObject {
         resetSilenceTimer()
     }
 
-    func stopListening() {
+    private func stopSession() {
         silenceTimer?.invalidate()
         silenceTimer = nil
 

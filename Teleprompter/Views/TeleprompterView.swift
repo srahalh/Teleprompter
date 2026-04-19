@@ -28,6 +28,8 @@ struct TeleprompterView: View {
                                 fontSize: viewModel.fontSize,
                                 currentIndex: viewModel.currentWordIndex,
                                 chunkSize: viewModel.wordsPerLine,
+                                lineBreaks: viewModel.lineBreaks,
+                                paragraphBreaks: viewModel.paragraphBreaks,
                                 onWordDoubleTapped: { index in
                                     viewModel.jumpToWord(at: index)
                                 }
@@ -205,40 +207,60 @@ struct ScriptTextFlow: View {
     let fontSize: CGFloat
     let currentIndex: Int
     let chunkSize: Int
+    var lineBreaks: Set<Int> = []
+    var paragraphBreaks: Set<Int> = []
     var onWordDoubleTapped: ((Int) -> Void)?
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: fontSize * 0.5) {
-            ForEach(chunkIndices, id: \.self) { chunkIndex in
-                let start = chunkIndex * chunkSize
-                let end = min(start + chunkSize, words.count)
+    private struct Chunk: Hashable {
+        let start: Int
+        let end: Int
+    }
 
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(chunks, id: \.self) { chunk in
                 ZStack(alignment: .topLeading) {
-                    if currentIndex >= start && currentIndex < end {
+                    if currentIndex >= chunk.start && currentIndex < chunk.end {
                         Color.clear
                             .frame(height: 1)
                             .id("word_\(currentIndex)")
                     }
 
-                    buildChunkText(start: start, end: end)
+                    buildChunkText(start: chunk.start, end: chunk.end)
                         .fixedSize(horizontal: false, vertical: true)
                         .overlay(
                             TappableWordsOverlay(
-                                words: Array(words[start..<end]),
-                                startIndex: start,
+                                words: Array(words[chunk.start..<chunk.end]),
+                                startIndex: chunk.start,
                                 fontSize: fontSize,
                                 onDoubleTap: onWordDoubleTapped
                             )
                         )
                 }
+                // Extra gap after this chunk if the next chunk starts a paragraph
+                let spacingAfter: CGFloat = paragraphBreaks.contains(chunk.end) ? fontSize * 1.2 : fontSize * 0.45
+                Spacer().frame(height: spacingAfter)
             }
         }
     }
 
-    private var chunkIndices: [Int] {
+    private var chunks: [Chunk] {
         guard !words.isEmpty else { return [] }
-        let count = (words.count + chunkSize - 1) / chunkSize
-        return Array(0..<count)
+        var result: [Chunk] = []
+        var i = 0
+        while i < words.count {
+            var end = min(i + chunkSize, words.count)
+            // Cut chunk short at line break boundaries
+            for j in (i + 1)..<end {
+                if lineBreaks.contains(j) {
+                    end = j
+                    break
+                }
+            }
+            result.append(Chunk(start: i, end: end))
+            i = end
+        }
+        return result
     }
 
     private func buildChunkText(start: Int, end: Int) -> Text {
